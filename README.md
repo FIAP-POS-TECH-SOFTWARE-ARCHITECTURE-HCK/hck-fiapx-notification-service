@@ -17,10 +17,10 @@ O serviço consome a fila `hck-fiapx-notificacao-<env>`, que recebe do tópico d
 
 Tabela `hck-fiapx-notificacoes-<env>` (PK `pk`, SK `sk`, TTL em `expiraEm`):
 
-| Item | `pk` | `sk` | Atributos |
-|---|---|---|---|
-| Evento | `EVENTO#<eventoId>` | `EVENTO` | `status` (`ENVIANDO`, `ENVIADO`, `FALHA_ENVIO`), `reservadoEm`, `enviadoEm`, `messageIdSmtp`, `erro`, `expiraEm` (30 dias) |
-| Histórico | `USUARIO#<usuarioId>` | `<ocorridoEm>#<eventoId>` | `eventoId`, `tipo`, `videoId`, `status` |
+| Item      | `pk`                  | `sk`                      | Atributos                                                                                                                  |
+| --------- | --------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Evento    | `EVENTO#<eventoId>`   | `EVENTO`                  | `status` (`ENVIANDO`, `ENVIADO`, `FALHA_ENVIO`), `reservadoEm`, `enviadoEm`, `messageIdSmtp`, `erro`, `expiraEm` (30 dias) |
+| Histórico | `USUARIO#<usuarioId>` | `<ocorridoEm>#<eventoId>` | `eventoId`, `tipo`, `videoId`, `status`                                                                                    |
 
 A reserva vence quando o item não existe, quando o envio anterior falhou ou quando ficou em `ENVIANDO` por mais de 5 minutos (consumidor que morreu no meio). Se outro consumidor está enviando agora, a mensagem volta para a fila e é conferida de novo depois.
 
@@ -32,18 +32,18 @@ A reserva vence quando o item não existe, quando o envio anterior falhou ou qua
 
 ## Configuração
 
-| Variável | Padrão | Descrição |
-|---|---|---|
-| `SQS_NOTIFICACAO_URL` | obrigatória | Fila de notificação |
-| `DYNAMODB_TABELA_NOTIFICACOES` | obrigatória | Tabela de idempotência e histórico |
-| `WEB_URL` | obrigatória | Base do link do e-mail (`<WEB_URL>/videos`) |
-| `SMTP_HOST`, `SMTP_PORT` | `localhost`, `1025` | Servidor SMTP (Mailpit) |
-| `EMAIL_REMETENTE` | `nao-responda@fiapx.local` | Remetente |
-| `NOTIFICAR_SUCESSO` | `false` | Envia e-mail também quando o zip fica pronto |
-| `CONCORRENCIA_NOTIFICACAO` | `5` | Mensagens tratadas ao mesmo tempo |
-| `VISIBILIDADE_SEGUNDOS` | `60` | Visibility timeout de cada recebimento |
-| `AWS_REGION`, `AWS_ENDPOINT_URL` | `us-east-1`, — | `AWS_ENDPOINT_URL` só no ambiente local (MiniStack) |
-| `PORT` | `3004` | Health e métricas |
+| Variável                         | Padrão                     | Descrição                                           |
+| -------------------------------- | -------------------------- | --------------------------------------------------- |
+| `SQS_NOTIFICACAO_URL`            | obrigatória                | Fila de notificação                                 |
+| `DYNAMODB_TABELA_NOTIFICACOES`   | obrigatória                | Tabela de idempotência e histórico                  |
+| `WEB_URL`                        | obrigatória                | Base do link do e-mail (`<WEB_URL>/videos`)         |
+| `SMTP_HOST`, `SMTP_PORT`         | `localhost`, `1025`        | Servidor SMTP (Mailpit)                             |
+| `EMAIL_REMETENTE`                | `nao-responda@fiapx.local` | Remetente                                           |
+| `NOTIFICAR_SUCESSO`              | `false`                    | Envia e-mail também quando o zip fica pronto        |
+| `CONCORRENCIA_NOTIFICACAO`       | `5`                        | Mensagens tratadas ao mesmo tempo                   |
+| `VISIBILIDADE_SEGUNDOS`          | `60`                       | Visibility timeout de cada recebimento              |
+| `AWS_REGION`, `AWS_ENDPOINT_URL` | `us-east-1`, —             | `AWS_ENDPOINT_URL` só no ambiente local (MiniStack) |
+| `PORT`                           | `3004`                     | Health e métricas                                   |
 
 ## Rodando local
 
