@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { notificacoes } from "../common/metrics/metricas-notificacao";
 import { ConsumidorNotificacao } from "./consumidor-notificacao";
 import type { EnviarNotificacaoUseCase } from "./enviar-notificacao.use-case";
 
@@ -47,5 +48,19 @@ describe("ConsumidorNotificacao", () => {
 		const { executar, consumidor } = montar();
 		executar.mockRejectedValue(new Error("SMTP fora do ar"));
 		await expect(consumidor.tratar(exemplo("VideoFalhou"))).rejects.toThrow("SMTP fora do ar");
+	});
+});
+
+describe("ConsumidorNotificacao: métricas", () => {
+	it("conta o evento inválido pelo tipo informado", async () => {
+		notificacoes.reset();
+		const { consumidor } = montar();
+		const evento = exemplo("VideoFalhou");
+		delete (evento.payload as Record<string, unknown>).email;
+
+		await consumidor.tratar(evento);
+
+		const valores = (await notificacoes.get()).values;
+		expect(valores).toEqual([expect.objectContaining({ labels: { tipo: "VideoFalhou", resultado: "invalido" }, value: 1 })]);
 	});
 });

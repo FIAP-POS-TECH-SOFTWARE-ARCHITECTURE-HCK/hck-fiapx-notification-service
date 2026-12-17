@@ -1,0 +1,16 @@
+# Configuração não sensível. Fila, tabela e URL da web vêm do Secret hck-fiapx-notification-service-secrets (SSM, pelo CD).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hck-fiapx-notification-service-config
+  labels:
+    app: hck-fiapx-notification-service
+data:
+  PORT: "3004"
+  AWS_REGION: us-east-1
+  LOG_LEVEL: info
+  # Mailpit do próprio namespace (instalado pela infra-k8s).
+  SMTP_HOST: hck-fiapx-mailpit
+  SMTP_PORT: "1025"
+  EMAIL_REMETENTE: nao-responda@fiapx.local
+  NOTIFICAR_SUCESSO: "true"

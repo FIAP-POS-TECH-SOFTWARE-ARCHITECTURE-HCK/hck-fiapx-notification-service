@@ -6,6 +6,7 @@ import {
 	NotificacaoEmAndamento,
 	type EnvelopeNotificacao,
 } from "./enviar-notificacao.use-case";
+import { notificacoes } from "../common/metrics/metricas-notificacao";
 import type { Email, EnviadorEmail, ItemHistorico, RegistroNotificacoes, ResultadoReserva } from "./portas";
 
 const exemplo = (nome: string): EnvelopeNotificacao =>
@@ -150,5 +151,38 @@ describe("descreverErro", () => {
 	it("usa um texto padrão quando o erro não tem mensagem", () => {
 		expect(descreverErro(new Error(""))).toBe("falha no envio");
 		expect(descreverErro(undefined)).toBe("falha no envio");
+	});
+});
+
+describe("métricas", () => {
+	const valor = async (tipo: string, resultado: string): Promise<number> =>
+		(await notificacoes.get()).values.find((v) => v.labels.tipo === tipo && v.labels.resultado === resultado)?.value ?? 0;
+
+	beforeEach(() => notificacoes.reset());
+
+	it("conta enviado, ignorado, em andamento e falha de envio", async () => {
+		const enviado = montar();
+		await enviado.caso.executar(exemplo("VideoFalhou"));
+
+		const jaEnviado = montar();
+		jaEnviado.registro.reserva = "JA_ENVIADO";
+		await jaEnviado.caso.executar(exemplo("VideoFalhou"));
+
+		const desligado = montar();
+		await desligado.caso.executar(exemplo("VideoProcessado"));
+
+		const andamento = montar();
+		andamento.registro.reserva = "EM_ANDAMENTO";
+		await andamento.caso.executar(exemplo("VideoFalhou")).catch(() => undefined);
+
+		const falha = montar();
+		falha.enviador.erro = new Error("ECONNREFUSED");
+		await falha.caso.executar(exemplo("VideoFalhou")).catch(() => undefined);
+
+		expect(await valor("VideoFalhou", "enviado")).toBe(1);
+		expect(await valor("VideoFalhou", "ignorado")).toBe(1);
+		expect(await valor("VideoProcessado", "ignorado")).toBe(1);
+		expect(await valor("VideoFalhou", "em_andamento")).toBe(1);
+		expect(await valor("VideoFalhou", "falha_envio")).toBe(1);
 	});
 });

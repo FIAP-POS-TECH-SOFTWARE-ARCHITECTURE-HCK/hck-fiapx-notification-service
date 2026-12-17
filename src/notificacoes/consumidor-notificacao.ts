@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { contarNotificacao } from "../common/metrics/metricas-notificacao";
 import { validarEnvelope } from "../contratos/contratos";
 import type { EnviarNotificacaoUseCase, EnvelopeNotificacao } from "./enviar-notificacao.use-case";
 
@@ -27,6 +28,7 @@ export class ConsumidorNotificacao {
 				tipo: campo(corpo, "tipo"),
 				erros,
 			});
+			contarNotificacao(campo(corpo, "tipo"), "invalido");
 			return;
 		}
 		const envelope = corpo as EnvelopeNotificacao;

@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { contarNotificacao } from "../common/metrics/metricas-notificacao";
 import type { EnviadorEmail, RegistroNotificacoes, TipoNotificacao } from "./portas";
 import { templateVideoFalhou, type CodigoFalha } from "./templates/video-falhou";
 import { templateVideoProcessado } from "./templates/video-processado";
@@ -48,15 +49,20 @@ export class EnviarNotificacaoUseCase {
 
 		if (tipo === "VideoProcessado" && !this.config.notificarSucesso) {
 			this.logger.log({ evento: "notificacao.ignorada", motivo: "sucesso_desligado", eventoId, videoId, tipo });
+			contarNotificacao(tipo, "ignorado");
 			return "IGNORADO";
 		}
 
 		const reserva = await this.registro.reservar(eventoId);
-		if (reserva === "EM_ANDAMENTO") throw new NotificacaoEmAndamento(eventoId);
+		if (reserva === "EM_ANDAMENTO") {
+			contarNotificacao(tipo, "em_andamento");
+			throw new NotificacaoEmAndamento(eventoId);
+		}
 		if (reserva === "JA_ENVIADO") {
 			// Reentrega depois de um envio que não chegou a gravar o histórico: a gravação é idempotente.
 			await this.gravarHistorico(envelope);
 			this.logger.log({ evento: "notificacao.ignorada", motivo: "ja_enviada", eventoId, videoId, tipo });
+			contarNotificacao(tipo, "ignorado");
 			return "IGNORADO";
 		}
 
@@ -68,12 +74,14 @@ export class EnviarNotificacaoUseCase {
 			const descricao = descreverErro(erro);
 			await this.registro.marcarFalha(eventoId, descricao);
 			this.logger.warn({ evento: "notificacao.falha_envio", eventoId, videoId, tipo, erro: descricao });
+			contarNotificacao(tipo, "falha_envio");
 			throw erro;
 		}
 
 		await this.registro.marcarEnviado(eventoId, messageId);
 		await this.gravarHistorico(envelope);
 		this.logger.log({ evento: "notificacao.enviada", eventoId, videoId, tipo });
+		contarNotificacao(tipo, "enviado");
 		return "ENVIADO";
 	}
 
