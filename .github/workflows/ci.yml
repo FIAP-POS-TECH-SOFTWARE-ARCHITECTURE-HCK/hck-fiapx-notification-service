@@ -17,4 +17,3 @@ jobs:
     with:
       servico: notification
       usa-prisma: false
-      tem-integracao: false
