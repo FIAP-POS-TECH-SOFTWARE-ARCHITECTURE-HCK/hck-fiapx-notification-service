@@ -45,6 +45,26 @@ A reserva vence quando o item não existe, quando o envio anterior falhou ou qua
 | `AWS_REGION`, `AWS_ENDPOINT_URL` | `us-east-1`, —             | `AWS_ENDPOINT_URL` só no ambiente local (MiniStack) |
 | `PORT`                           | `3004`                     | Health e métricas                                   |
 
+## Métricas
+
+Em `/metrics`, além das métricas padrão do processo:
+
+| Métrica                    | Labels                                                                                                                                    | Descrição        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `fiapx_notificacoes_total` | `tipo` (`VideoFalhou`, `VideoProcessado`, `desconhecido`), `resultado` (`enviado`, `ignorado`, `falha_envio`, `em_andamento`, `invalido`) | Eventos tratados |
+
+## Deploy
+
+Manifestos em `k8s/` (Kustomize): 1 réplica em homolog e 2 em prod, requests de 50m de CPU e 96Mi de memória, `ServiceMonitor` para o Prometheus. O SMTP é o Mailpit do próprio namespace (`hck-fiapx-mailpit:1025`).
+
+O CD (`.github/workflows/cd.yml`) publica a imagem no ECR e aplica o overlay do ambiente (`develop` → homolog, `main` → prod). Fila, tabela e URL da web vêm do SSM:
+
+- `/fiapx/<ambiente>/sqs-notificacao-url`
+- `/fiapx/<ambiente>/dynamodb-notificacoes`
+- `/fiapx/<ambiente>/web-url`
+
+Para ver os e-mails em homolog: `kubectl port-forward svc/hck-fiapx-mailpit 8025 -n homolog` e abrir http://localhost:8025.
+
 ## Rodando local
 
 ```bash

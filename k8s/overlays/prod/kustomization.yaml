@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: prod
+resources:
+  - ../../base
+replicas:
+  - name: hck-fiapx-notification-service
+    count: 2
+# O CD troca a imagem por <registro ECR>/hck-fiapx-notification-service:prod-<sha> (kustomize edit set image).
+images:
+  - name: hck-fiapx-notification-service

@@ -1,0 +1,27 @@
+name: CD
+
+on:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Ambiente do deploy
+        type: choice
+        options: [homolog, prod]
+        default: homolog
+
+jobs:
+  cd:
+    uses: FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK/.github/.github/workflows/cd-servico-k8s.yml@main
+    with:
+      servico: notification-service
+      # develop → homolog, main → prod; no disparo manual vale o input.
+      ambiente: ${{ inputs.ambiente || (github.ref_name == 'main' && 'prod' || 'homolog') }}
+      executa-migrations: false
+      smoke-path: /health
+      ssm-segredos: |
+        SQS_NOTIFICACAO_URL=/fiapx/{ambiente}/sqs-notificacao-url
+        DYNAMODB_TABELA_NOTIFICACOES=/fiapx/{ambiente}/dynamodb-notificacoes
+        WEB_URL=/fiapx/{ambiente}/web-url
+    secrets: inherit

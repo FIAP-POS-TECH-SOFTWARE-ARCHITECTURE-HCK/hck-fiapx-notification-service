@@ -15,5 +15,5 @@ jobs:
   ci:
     uses: FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK/.github/.github/workflows/ci-servico-node.yml@main
     with:
-      servico: notification
+      servico: notification-service
       usa-prisma: false
