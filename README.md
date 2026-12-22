@@ -1,8 +1,12 @@
 # hck-fiapx-notification-service
 
+## O que é
+
 Notificação por e-mail do resultado do processamento.
 
-## Como funciona
+Responsabilidade, entradas, saídas e decisões locais em [docs/arquitetura.md](docs/arquitetura.md).
+
+### Como funciona
 
 O serviço consome a fila `hck-fiapx-notificacao-<env>`, que recebe do tópico de eventos só `VideoFalhou` e `VideoProcessado`. Para cada evento:
 
@@ -13,7 +17,7 @@ O serviço consome a fila `hck-fiapx-notificacao-<env>`, que recebe do tópico d
 
 `VideoFalhou` sempre gera e-mail. `VideoProcessado` só gera quando `NOTIFICAR_SUCESSO=true`.
 
-## Idempotência
+### Idempotência
 
 Tabela `hck-fiapx-notificacoes-<env>` (PK `pk`, SK `sk`, TTL em `expiraEm`):
 
@@ -24,11 +28,69 @@ Tabela `hck-fiapx-notificacoes-<env>` (PK `pk`, SK `sk`, TTL em `expiraEm`):
 
 A reserva vence quando o item não existe, quando o envio anterior falhou ou quando ficou em `ENVIANDO` por mais de 5 minutos (consumidor que morreu no meio). Se outro consumidor está enviando agora, a mensagem volta para a fila e é conferida de novo depois.
 
-## Falhas
+### Falhas
 
 - **SMTP fora do ar:** o evento fica `FALHA_ENVIO` e a mensagem não é apagada. A SQS reentrega e, depois de 3 tentativas, a mensagem vai para a DLQ.
 - **Evento inválido** (por exemplo, sem `email`): logado como `notificacao.evento_invalido` e apagado.
 - Logs mostram só `eventoId`, `videoId` e `tipo`. Endereços de e-mail são retirados das mensagens de erro do SMTP.
+
+### Métricas
+
+Em `/metrics`, além das métricas padrão do processo:
+
+| Métrica                    | Labels                                                                                                                                    | Descrição        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `fiapx_notificacoes_total` | `tipo` (`VideoFalhou`, `VideoProcessado`, `desconhecido`), `resultado` (`enviado`, `ignorado`, `falha_envio`, `em_andamento`, `invalido`) | Eventos tratados |
+
+## Como rodar localmente
+
+**Só este serviço**, com as dependências do `docker-compose.dev.yml`:
+
+```bash
+npm ci
+npm run dev:up        # MiniStack, Mailpit e demais dependências
+npm run aws:local     # filas, tópicos e tabela no MiniStack
+SQS_NOTIFICACAO_URL=http://localhost:4566/000000000000/hck-fiapx-notificacao-local \
+DYNAMODB_TABELA_NOTIFICACOES=hck-fiapx-notificacoes-local \
+WEB_URL=http://localhost:3000 AWS_ENDPOINT_URL=http://localhost:4566 \
+npm run start:dev
+```
+
+Os e-mails aparecem no Mailpit em http://localhost:8025.
+
+**O sistema inteiro** (os 4 serviços e a web) sobe com o script da web, com os repositórios clonados lado a lado:
+
+```bash
+cd ../hck-fiapx-web
+npm run e2e:ambiente            # http://localhost:3000
+npm run e2e:ambiente -- --parar
+```
+
+## Testes e cobertura
+
+```bash
+npm test              # unitários e BDD
+npm run test:cov      # com cobertura (mínimo de 80%)
+npm run test:integracao  # MiniStack e Mailpit via Testcontainers (precisa de Docker)
+```
+
+`npm run sonar:scan` roda a análise no SonarQube e o quality gate "Cobertura 80", com o mesmo script do CI (SonarQube em `SONAR_HOST_URL`, padrão `http://localhost:9000`).
+
+![Análise no SonarQube](docs/evidencias/sonar.png)
+
+## CI/CD
+
+- **CI** (`.github/workflows/ci.yml`, workflow comum da organização) em todo PR: `lint`, `testes`, `integracao`, `qualidade` (SonarQube), `contrato`, `build` e `seguranca` (`npm audit` e Trivy).
+
+Manifestos em `k8s/` (Kustomize): 1 réplica em homolog e 2 em prod, requests de 50m de CPU e 96Mi de memória, `ServiceMonitor` para o Prometheus. O SMTP é o Mailpit do próprio namespace (`hck-fiapx-mailpit:1025`).
+
+O CD (`.github/workflows/cd.yml`) publica a imagem no ECR e aplica o overlay do ambiente (`develop` → homolog, `main` → prod). Fila, tabela e URL da web vêm do SSM:
+
+- `/fiapx/<ambiente>/sqs-notificacao-url`
+- `/fiapx/<ambiente>/dynamodb-notificacoes`
+- `/fiapx/<ambiente>/web-url`
+
+Para ver os e-mails em homolog: `kubectl port-forward svc/hck-fiapx-mailpit 8025 -n homolog` e abrir http://localhost:8025.
 
 ## Configuração
 
@@ -45,44 +107,8 @@ A reserva vence quando o item não existe, quando o envio anterior falhou ou qua
 | `AWS_REGION`, `AWS_ENDPOINT_URL` | `us-east-1`, —             | `AWS_ENDPOINT_URL` só no ambiente local (MiniStack) |
 | `PORT`                           | `3004`                     | Health e métricas                                   |
 
-## Métricas
+## Links
 
-Em `/metrics`, além das métricas padrão do processo:
-
-| Métrica                    | Labels                                                                                                                                    | Descrição        |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| `fiapx_notificacoes_total` | `tipo` (`VideoFalhou`, `VideoProcessado`, `desconhecido`), `resultado` (`enviado`, `ignorado`, `falha_envio`, `em_andamento`, `invalido`) | Eventos tratados |
-
-## Deploy
-
-Manifestos em `k8s/` (Kustomize): 1 réplica em homolog e 2 em prod, requests de 50m de CPU e 96Mi de memória, `ServiceMonitor` para o Prometheus. O SMTP é o Mailpit do próprio namespace (`hck-fiapx-mailpit:1025`).
-
-O CD (`.github/workflows/cd.yml`) publica a imagem no ECR e aplica o overlay do ambiente (`develop` → homolog, `main` → prod). Fila, tabela e URL da web vêm do SSM:
-
-- `/fiapx/<ambiente>/sqs-notificacao-url`
-- `/fiapx/<ambiente>/dynamodb-notificacoes`
-- `/fiapx/<ambiente>/web-url`
-
-Para ver os e-mails em homolog: `kubectl port-forward svc/hck-fiapx-mailpit 8025 -n homolog` e abrir http://localhost:8025.
-
-## Rodando local
-
-```bash
-npm ci
-npm run dev:up        # MiniStack, Mailpit e demais dependências
-npm run aws:local     # filas, tópicos e tabela no MiniStack
-SQS_NOTIFICACAO_URL=http://localhost:4566/000000000000/hck-fiapx-notificacao-local \
-DYNAMODB_TABELA_NOTIFICACOES=hck-fiapx-notificacoes-local \
-WEB_URL=http://localhost:3000 AWS_ENDPOINT_URL=http://localhost:4566 \
-npm run start:dev
-```
-
-Os e-mails aparecem no Mailpit em http://localhost:8025.
-
-## Testes
-
-```bash
-npm test              # unitários e BDD
-npm run test:cov      # com cobertura (mínimo de 80%)
-npm run test:integracao  # MiniStack e Mailpit via Testcontainers (precisa de Docker)
-```
+- [Arquitetura deste serviço](docs/arquitetura.md)
+- [Visão geral da arquitetura do FIAP X](https://github.com/FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK/hck-fiapx-video-service/blob/main/docs/arquitetura/visao-geral.md)
+- Organização: [FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK](https://github.com/FIAP-POS-TECH-SOFTWARE-ARCHITECTURE-HCK)
