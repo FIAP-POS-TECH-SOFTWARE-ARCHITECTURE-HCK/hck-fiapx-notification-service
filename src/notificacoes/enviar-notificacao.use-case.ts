@@ -24,11 +24,37 @@ export class NotificacaoEmAndamento extends Error {
 }
 
 const TAMANHO_MAXIMO_ERRO = 500;
-const ENDERECO_EMAIL = /[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+/g;
+const SEPARADORES = new Set(["<", ">", '"', "'", "(", ")", ",", ";", ":"]);
+const separador = (c: string): boolean => SEPARADORES.has(c) || c.trim() === "";
+
+/**
+ * Troca por `<email>` cada trecho entre separadores que tenha algo antes e depois de um "@". Percorre o texto uma
+ * vez só (uma regex aqui teria custo quadrático) e cobre também `ana@dominio@relay.com`, sem sobrar pedaço.
+ */
+function ocultarEmails(texto: string): string {
+	let saida = "";
+	let inicio = 0;
+	for (let i = 0; i <= texto.length; i++) {
+		if (i < texto.length && !separador(texto[i])) continue;
+		const trecho = texto.slice(inicio, i);
+		const arroba = trecho.indexOf("@");
+		saida += arroba > 0 && arroba < trecho.length - 1 ? "<email>" : trecho;
+		if (i < texto.length) saida += texto[i];
+		inicio = i + 1;
+	}
+	return saida;
+}
 
 /** Texto do erro sem endereços de e-mail (o servidor SMTP costuma repetir o destinatário na mensagem). */
 export const descreverErro = (erro: unknown): string =>
-	((erro as Error)?.message || "falha no envio").replace(ENDERECO_EMAIL, "<email>").slice(0, TAMANHO_MAXIMO_ERRO);
+	ocultarEmails((erro as Error)?.message || "falha no envio").slice(0, TAMANHO_MAXIMO_ERRO);
+
+/** Tira as barras do fim da URL sem regex (a `/\/+$/` pode ter custo quadrático numa sequência longa de barras). */
+function semBarrasNoFim(url: string): string {
+	let fim = url.length;
+	while (fim > 0 && url[fim - 1] === "/") fim--;
+	return url.slice(0, fim);
+}
 
 /**
  * Envia um e-mail por evento. A reserva condicional no registro garante que só um consumidor envia,
@@ -86,7 +112,7 @@ export class EnviarNotificacaoUseCase {
 	}
 
 	private montar(envelope: EnvelopeNotificacao): Mensagem {
-		const link = `${this.config.webUrl.replace(/\/+$/, "")}/videos`;
+		const link = `${semBarrasNoFim(this.config.webUrl)}/videos`;
 		const { nome, nomeArquivo } = envelope.payload;
 		if (envelope.tipo === "VideoFalhou") {
 			const { codigo, motivo } = envelope.payload;
