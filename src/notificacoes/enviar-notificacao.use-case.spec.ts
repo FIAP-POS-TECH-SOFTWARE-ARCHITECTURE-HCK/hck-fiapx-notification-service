@@ -131,7 +131,7 @@ describe("EnviarNotificacaoUseCase", () => {
 	});
 
 	it("VideoProcessado com o aviso de sucesso ligado: envia o e-mail de frames prontos", async () => {
-		const { registro, enviador, caso } = montar({ notificarSucesso: true, webUrl: "https://fiapx.exemplo.com/" });
+		const { registro, enviador, caso } = montar({ notificarSucesso: true, webUrl: "https://fiapx.exemplo.com///" });
 
 		await expect(caso.executar(exemplo("VideoProcessado"))).resolves.toBe("ENVIADO");
 
@@ -146,6 +146,20 @@ describe("descreverErro", () => {
 	it("troca endereços de e-mail e limita o tamanho", () => {
 		expect(descreverErro(new Error("RCPT TO:<ana.silva+x@dominio.com.br> recusado"))).toBe("RCPT TO:<<email>> recusado");
 		expect(descreverErro(new Error("x".repeat(600)))).toHaveLength(500);
+	});
+
+	it("troca vários endereços, separados por vírgula, ponto e vírgula, aspas ou espaço", () => {
+		expect(descreverErro(new Error('para ana@a.com, bia@b.com; "caio@c.com" e (duda@d.com)'))).toBe(
+			'para <email>, <email>; "<email>" e (<email>)',
+		);
+	});
+
+	it("não deixa pedaço de endereço quando há mais de um @ seguido", () => {
+		expect(descreverErro(new Error("destino ana@dominio@relay.com inválido"))).toBe("destino <email> inválido");
+	});
+
+	it("mantém o texto sem @ e o @ solto", () => {
+		expect(descreverErro(new Error("conexão recusada @ porta 1025"))).toBe("conexão recusada @ porta 1025");
 	});
 
 	it("usa um texto padrão quando o erro não tem mensagem", () => {
